@@ -152,6 +152,23 @@ impl ZellijPlugin for State {
     }
 }
 
+fn action_navigates(action: BarAction) -> bool {
+    match action {
+        BarAction::Tab(_) => true,
+        BarAction::Status(
+            Click::NewTab
+            | Click::TabPrev
+            | Click::TabNext
+            | Click::ToggleTab
+            | Click::CloseTab
+            | Click::BreakPane
+            | Click::BreakPaneLeft
+            | Click::BreakPaneRight,
+        ) => true,
+        BarAction::Status(_) => false,
+    }
+}
+
 impl State {
     fn apply(&mut self, steps: Vec<Step<Held>>) -> bool {
         for step in steps {
@@ -205,21 +222,9 @@ impl State {
     }
 
     fn hit_navigates(&self, col: usize) -> bool {
-        self.hits.iter().any(|hit| {
-            col >= hit.start
-                && col < hit.end
-                && match hit.action {
-                    BarAction::Tab(_) => true,
-                    BarAction::Status(
-                        Click::NewTab
-                        | Click::TabPrev
-                        | Click::TabNext
-                        | Click::ToggleTab
-                        | Click::CloseTab,
-                    ) => true,
-                    BarAction::Status(_) => false,
-                }
-        })
+        self.hits
+            .iter()
+            .any(|hit| col >= hit.start && col < hit.end && action_navigates(hit.action))
     }
 
     fn run(&mut self, held: Held) {
@@ -491,5 +496,18 @@ fn run_click(click: plugin::Click) {
             undo_rename_tab();
             switch_to_input_mode(&InputMode::Tab);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn break_pane_cancels_a_deferred_tab_switch() {
+        assert!(action_navigates(BarAction::Status(Click::BreakPane)));
+        assert!(action_navigates(BarAction::Status(Click::BreakPaneLeft)));
+        assert!(action_navigates(BarAction::Status(Click::BreakPaneRight)));
+        assert!(!action_navigates(BarAction::Status(Click::ResizeIncrease)));
     }
 }

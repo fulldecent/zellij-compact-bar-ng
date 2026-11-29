@@ -5,8 +5,9 @@
 use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
 use zellij_tile::prelude::InputMode;
 
+use crate::double_click::Zone;
 use crate::from_palette::Theme;
-use crate::layout::{render_bar_with, Click, Hit as StatusHit, Ink};
+use crate::layout::{inert_ranges, render_bar_with, Click, Hit as StatusHit, Ink};
 use crate::tab_ribbon::{render_tab_strip, strip_ansi as strip_ribbon_ansi, TabAction, TabSpec};
 
 /// What a click on this row should do.
@@ -48,12 +49,23 @@ impl<'a> Default for BarState<'a> {
     }
 }
 
+pub struct Row {
+    pub line: String,
+    pub hits: Vec<BarHit>,
+    pub prefix_cols: usize,
+    pub zones: Vec<(usize, usize, Zone)>,
+}
+
 pub fn render_line(cols: usize, state: &BarState<'_>) -> String {
-    painted(cols, state).0
+    painted(cols, state).line
 }
 
 pub fn render_hits(cols: usize, state: &BarState<'_>) -> Vec<BarHit> {
-    painted(cols, state).1
+    painted(cols, state).hits
+}
+
+pub fn render_row(cols: usize, state: &BarState<'_>) -> Row {
+    painted(cols, state)
 }
 
 pub fn prefix_columns(state: &BarState<'_>, cols: usize) -> usize {
@@ -68,9 +80,14 @@ pub fn strip_ansi(rendered: &str) -> String {
     strip_ribbon_ansi(rendered)
 }
 
-fn painted(cols: usize, state: &BarState<'_>) -> (String, Vec<BarHit>) {
+fn painted(cols: usize, state: &BarState<'_>) -> Row {
     if cols == 0 {
-        return (String::new(), Vec::new());
+        return Row {
+            line: String::new(),
+            hits: Vec::new(),
+            prefix_cols: 0,
+            zones: Vec::new(),
+        };
     }
 
     let (prefix_ansi, prefix_w) = prefix(state, cols);
@@ -134,7 +151,25 @@ fn painted(cols: usize, state: &BarState<'_>) -> (String, Vec<BarHit>) {
             action: Action::Status(click),
         });
     }
-    (line, hits)
+    let mut zones = Vec::new();
+    for hit in &hits {
+        let zone = match hit.action {
+            Action::Tab(TabAction::Switch(index) | TabAction::Reveal(index)) => Zone::Tab(index),
+            Action::Tab(TabAction::NewTab) | Action::Status(_) => Zone::Other,
+        };
+        zones.push((hit.start, hit.end, zone));
+    }
+    if status_w > 0 {
+        for (start, end) in inert_ranges(mode, status_w) {
+            zones.push((status_start + start, status_start + end, Zone::Other));
+        }
+    }
+    Row {
+        line,
+        hits,
+        prefix_cols: prefix_w,
+        zones,
+    }
 }
 
 /// Columns the ribbons need when every name is whole and `+` is showing.
@@ -567,6 +602,83 @@ mod tests {
         let text = strip_ansi(&render_line(80, &row));
         assert!(text.starts_with(" Zellij  NORMAL "));
         assert!(!text.contains("(demo)"));
+    }
+
+    #[test]
+    fn a_grouped_label_and_a_cut_hint_are_not_empty_space() {
+        use crate::double_click::{target_at, ClickTarget};
+        use crate::layout::inert_ranges;
+        use unicode_width::UnicodeWidthStr;
+
+        let tabs = tabs(3, 1);
+        let pane = render_row(220, &state(InputMode::Pane, &tabs));
+        let text = strip_ansi(&pane.line);
+        let byte = text.find("Change Focus").expect("grouped label");
+        let col = UnicodeWidthStr::width(&text[..byte]) + 1;
+        assert!(
+            pane.hits
+                .iter()
+                .all(|hit| col < hit.start || col >= hit.end),
+            "Change Focus is a click: {text}"
+        );
+        assert_eq!(
+            target_at(col, pane.prefix_cols, &pane.zones),
+            ClickTarget::Other
+        );
+
+        let normal = render_row(220, &state(InputMode::Normal, &tabs));
+        let normal_text = strip_ansi(&normal.line);
+        let glyph = normal_text.find("^G").expect("^G");
+        let glyph_col = UnicodeWidthStr::width(&normal_text[..glyph]);
+        assert_eq!(
+            target_at(glyph_col - 1, normal.prefix_cols, &normal.zones),
+            ClickTarget::Other,
+            "the pad beside ^G"
+        );
+        assert_eq!(
+            target_at(glyph_col - 2, normal.prefix_cols, &normal.zones),
+            ClickTarget::Empty,
+            "the separator before the hint: {normal_text}"
+        );
+
+        let mut cut_cols = None;
+        for cols in 1..80 {
+            let (line, _) = render_bar_with("normal", cols, &Chrome::default(), None);
+            let hint = strip_ansi(&line);
+            if hint.contains("^G") && hint.contains("...") && !hint.contains("Lock") {
+                let dot = hint.find("...").unwrap();
+                let dot_col = UnicodeWidthStr::width(&hint[..dot]);
+                let ranges = inert_ranges("normal", cols);
+                assert!(
+                    ranges
+                        .iter()
+                        .any(|(start, end)| dot_col >= *start && dot_col < *end),
+                    "{hint} {ranges:?}"
+                );
+                cut_cols = Some(hint);
+                break;
+            }
+        }
+        let hint = cut_cols.expect("truncated ^G hint");
+
+        let mut on_row = false;
+        let row_state = state(InputMode::Normal, &tabs);
+        for cols in 1..180 {
+            let row = render_row(cols, &row_state);
+            let text = strip_ansi(&row.line);
+            let Some(byte) = text.find("^G ...") else {
+                continue;
+            };
+            let col = UnicodeWidthStr::width(&text[..byte]) + 4;
+            assert_eq!(
+                target_at(col, row.prefix_cols, &row.zones),
+                ClickTarget::Other,
+                "{text}"
+            );
+            on_row = true;
+            break;
+        }
+        assert!(on_row, "no row showed the truncated hint {hint}");
     }
 
     #[test]

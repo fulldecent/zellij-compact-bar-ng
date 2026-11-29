@@ -5,8 +5,8 @@ use zellij_tile::prelude::*;
 use zellij_utils::input::layout::{PluginAlias, RunPluginOrAlias};
 
 use plugin::{
-    prefix_columns, render_hits, render_line, target_at, Action as BarAction, BarHit, BarState,
-    ClickTarget, DoubleClick, Outcome, TabAction, TabSpec, Zone,
+    render_row, target_at, Action as BarAction, BarHit, BarState, ClickTarget, ClickTrack, Outcome,
+    Step, TabAction, TabSpec, Zone,
 };
 
 struct State {
@@ -20,8 +20,8 @@ struct State {
     hover_col: Option<usize>,
     hits: Vec<BarHit>,
     prefix_cols: usize,
-    clicks: DoubleClick,
-    last_click: Option<ClickTarget>,
+    zones: Vec<(usize, usize, Zone)>,
+    clicks: ClickTrack,
 }
 
 impl Default for State {
@@ -37,8 +37,8 @@ impl Default for State {
             hover_col: None,
             hits: Vec::new(),
             prefix_cols: 0,
-            clicks: DoubleClick::default(),
-            last_click: None,
+            zones: Vec::new(),
+            clicks: ClickTrack::default(),
         }
     }
 }
@@ -47,7 +47,7 @@ register_plugin!(State);
 
 impl ZellijPlugin for State {
     fn load(&mut self, configuration: BTreeMap<String, String>) {
-        self.clicks = DoubleClick::from_configuration(&configuration);
+        self.clicks = ClickTrack::from_configuration(&configuration);
         request_permission(&[
             PermissionType::ReadApplicationState,
             PermissionType::ChangeApplicationState,
@@ -57,6 +57,7 @@ impl ZellijPlugin for State {
             EventType::ModeUpdate,
             EventType::TabUpdate,
             EventType::Mouse,
+            EventType::Timer,
             EventType::PermissionRequestResult,
         ]);
     }
@@ -106,10 +107,12 @@ impl ZellijPlugin for State {
                 }
             }
             Event::Mouse(Mouse::LeftClick(_, col)) => {
-                self.last_click = Some(self.click_target(col));
-                self.press(col)
+                let target = self.click_target(col);
+                let steps = self.clicks.press(col, target);
+                self.apply(steps)
             }
             Event::Mouse(Mouse::DoubleClick(_, col)) => self.double_click(col),
+            Event::Timer(secs) => self.on_timer(secs),
             _ => false,
         }
     }
@@ -124,13 +127,42 @@ impl ZellijPlugin for State {
             theme: self.theme,
             hover_col: self.hover_col,
         };
-        self.prefix_cols = prefix_columns(&state, cols);
-        self.hits = render_hits(cols, &state);
-        print!("{}", render_line(cols, &state));
+        let row = render_row(cols, &state);
+        self.prefix_cols = row.prefix_cols;
+        self.hits = row.hits;
+        self.zones = row.zones;
+        print!("{}", row.line);
     }
 }
 
 impl State {
+    fn apply(&mut self, steps: Vec<Step>) -> bool {
+        for step in steps {
+            match step {
+                Step::Act(col) => {
+                    self.press(col);
+                }
+                Step::Switch(index) => self.switch_unless_active(index),
+                Step::Arm(secs) => set_timeout(secs),
+            }
+        }
+        false
+    }
+
+    fn on_timer(&mut self, secs: f64) -> bool {
+        if let Some(index) = self.clicks.timer(secs) {
+            self.switch_unless_active(index);
+        }
+        false
+    }
+
+    fn switch_unless_active(&self, index: u32) {
+        let active = self.tabs.iter().any(|tab| tab.active && tab.index == index);
+        if !active {
+            switch_tab_to(index);
+        }
+    }
+
     fn press(&mut self, col: usize) -> bool {
         let Some(hit) = self
             .hits
@@ -152,26 +184,12 @@ impl State {
     }
 
     fn click_target(&self, col: usize) -> ClickTarget {
-        let zones: Vec<_> = self
-            .hits
-            .iter()
-            .map(|hit| {
-                let zone = match hit.action {
-                    BarAction::Tab(TabAction::Switch(index) | TabAction::Reveal(index)) => {
-                        Zone::Tab(index)
-                    }
-                    BarAction::Tab(TabAction::NewTab) | BarAction::Status(_) => Zone::Other,
-                };
-                (hit.start, hit.end, zone)
-            })
-            .collect();
-        target_at(col, self.prefix_cols, &zones)
+        target_at(col, self.prefix_cols, &self.zones)
     }
 
     fn double_click(&mut self, col: usize) -> bool {
         let target = self.click_target(col);
-        let last = self.last_click.take();
-        match self.clicks.outcome(last, target) {
+        match self.clicks.double_click(target) {
             Outcome::Rename(index) => self.rename_tab(index),
             Outcome::NewTab => {
                 new_tab::<&str>(None, None);

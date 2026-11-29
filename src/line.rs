@@ -307,6 +307,7 @@ fn mode_name(mode: InputMode) -> &'static str {
         InputMode::Session => "session",
         InputMode::Tmux => "tmux",
         InputMode::Prompt => "prompt",
+        InputMode::RenameSession => "rename_session",
     }
 }
 

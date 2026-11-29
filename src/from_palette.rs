@@ -40,6 +40,7 @@ impl Default for PrefixColors {
 pub fn chrome_from(style: &Style) -> Theme {
     let colors = &style.colors;
     let text = &colors.text_unselected;
+    let hover = colors.ribbon_hover_style();
     Theme {
         prefix: PrefixColors {
             text: status_ink(text.base),
@@ -52,7 +53,8 @@ pub fn chrome_from(style: &Style) -> Theme {
             bar: tab_ink(text.background),
             dark: tab_ink(colors.ribbon_unselected.base),
             light: tab_ink(colors.ribbon_unselected.background),
-            plus_hover: tab_ink(colors.ribbon_unselected.emphasis_1),
+            plus_hover: tab_ink(hover.background),
+            hover_text: tab_ink(hover.base),
             title: tab_ink(text.base),
             selected_text: tab_ink(colors.ribbon_selected.base),
             selected_fill: tab_ink(colors.ribbon_selected.background),
@@ -63,7 +65,7 @@ pub fn chrome_from(style: &Style) -> Theme {
             light: status_ink(colors.ribbon_unselected.background),
             ctrl: status_ink(text.base),
             alt: status_ink(text.emphasis_0),
-            plus_hover: status_ink(colors.ribbon_unselected.emphasis_1),
+            plus_hover: status_ink(hover.background),
             key_accent: status_ink(colors.ribbon_unselected.emphasis_0),
         },
     }
@@ -80,5 +82,43 @@ fn tab_ink(color: PaletteColor) -> TabInk {
     match color {
         PaletteColor::EightBit(n) => TabInk::Bit(n),
         PaletteColor::Rgb((r, g, b)) => TabInk::Rgb(r, g, b),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use zellij_tile::prelude::{PaletteColor, StyleDeclaration};
+
+    #[test]
+    fn ribbon_hover_wins_over_emphasis_1() {
+        let mut style = Style::default();
+        style.colors.ribbon_unselected.emphasis_1 = PaletteColor::Rgb((1, 2, 3));
+        style.colors.ribbon_unselected.base = PaletteColor::Rgb((4, 5, 6));
+        style.colors.ribbon_hover = Some(StyleDeclaration {
+            base: PaletteColor::Rgb((7, 8, 9)),
+            background: PaletteColor::Rgb((10, 11, 12)),
+            ..StyleDeclaration::default()
+        });
+        let theme = chrome_from(&style);
+        assert_eq!(theme.tabs.plus_hover.bg(), TabInk::Rgb(10, 11, 12).bg());
+        assert_eq!(theme.tabs.hover_text.fg(), TabInk::Rgb(7, 8, 9).fg());
+        assert_eq!(
+            theme.status.plus_hover.bg(),
+            StatusInk::Rgb(10, 11, 12).bg()
+        );
+        assert_eq!(theme.tabs.dark.fg(), TabInk::Rgb(4, 5, 6).fg());
+    }
+
+    #[test]
+    fn missing_ribbon_hover_uses_emphasis_1_fill_and_unselected_text() {
+        let mut style = Style::default();
+        style.colors.ribbon_hover = None;
+        style.colors.ribbon_unselected.emphasis_1 = PaletteColor::Rgb((1, 2, 3));
+        style.colors.ribbon_unselected.base = PaletteColor::Rgb((4, 5, 6));
+        let theme = chrome_from(&style);
+        assert_eq!(theme.tabs.plus_hover.bg(), TabInk::Rgb(1, 2, 3).bg());
+        assert_eq!(theme.tabs.hover_text.fg(), TabInk::Rgb(4, 5, 6).fg());
+        assert_eq!(theme.status.plus_hover.bg(), StatusInk::Rgb(1, 2, 3).bg());
     }
 }

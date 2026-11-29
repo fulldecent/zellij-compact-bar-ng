@@ -154,8 +154,10 @@ fn painted(cols: usize, state: &BarState<'_>) -> Row {
     let mut zones = Vec::new();
     for hit in &hits {
         let zone = match hit.action {
-            Action::Tab(TabAction::Switch(index) | TabAction::Reveal(index)) => Zone::Tab(index),
-            Action::Tab(TabAction::NewTab) | Action::Status(_) => Zone::Other,
+            Action::Tab(TabAction::Switch(index)) => Zone::Tab(index),
+            Action::Tab(TabAction::Reveal(_) | TabAction::NewTab) | Action::Status(_) => {
+                Zone::Other
+            }
         };
         zones.push((hit.start, hit.end, zone));
     }
@@ -602,6 +604,35 @@ mod tests {
         let text = strip_ansi(&render_line(80, &row));
         assert!(text.starts_with(" Zellij  NORMAL "));
         assert!(!text.contains("(demo)"));
+    }
+
+    #[test]
+    fn an_overflow_chip_is_not_a_tab() {
+        use crate::double_click::{target_at, ClickTarget};
+        use unicode_width::UnicodeWidthStr;
+
+        let tabs = tabs(8, 3);
+        let row_state = state(InputMode::Normal, &tabs);
+        for cols in 24..140 {
+            let row = render_row(cols, &row_state);
+            let text = strip_ansi(&row.line);
+            let Some(byte) = text.find('←') else {
+                continue;
+            };
+            let col = UnicodeWidthStr::width(&text[..byte]);
+            assert_eq!(
+                target_at(col, row.prefix_cols, &row.zones),
+                ClickTarget::Other,
+                "{text}"
+            );
+            assert!(row.hits.iter().any(|hit| {
+                matches!(hit.action, Action::Tab(TabAction::Reveal(_)))
+                    && col >= hit.start
+                    && col < hit.end
+            }));
+            return;
+        }
+        panic!("no width collapsed a tab into ←");
     }
 
     #[test]

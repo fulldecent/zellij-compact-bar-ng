@@ -5,8 +5,8 @@ use zellij_tile::prelude::*;
 use zellij_utils::input::layout::{PluginAlias, RunPluginOrAlias};
 
 use plugin::{
-    render_row, target_at, Action as BarAction, BarHit, BarState, ClickTarget, ClickTrack, Outcome,
-    Step, TabAction, TabSpec, Zone,
+    render_row, target_at, Action as BarAction, BarHit, BarState, ClickTarget, ClickTrack,
+    FollowUp, Step, TabAction, TabSpec, Zone,
 };
 
 struct State {
@@ -82,10 +82,12 @@ impl ZellijPlugin for State {
                 true
             }
             Event::TabUpdate(tabs) => {
-                self.tab_ids = tabs
+                let tab_ids = tabs
                     .iter()
                     .map(|tab| ((tab.position + 1) as u32, tab.tab_id as u64))
                     .collect();
+                self.clicks.tabs_changed(&tab_ids);
+                self.tab_ids = tab_ids;
                 self.tabs = tabs
                     .into_iter()
                     .map(|tab| TabSpec {
@@ -108,11 +110,12 @@ impl ZellijPlugin for State {
             }
             Event::Mouse(Mouse::LeftClick(_, col)) => {
                 let target = self.click_target(col);
-                let steps = self.clicks.press(col, target);
+                let id = self.id_at(target);
+                let steps = self.clicks.press(col, target, id);
                 self.apply(steps)
             }
             Event::Mouse(Mouse::DoubleClick(_, col)) => self.double_click(col),
-            Event::Timer(secs) => self.on_timer(secs),
+            Event::Timer(_) => self.on_timer(),
             _ => false,
         }
     }
@@ -142,16 +145,16 @@ impl State {
                 Step::Act(col) => {
                     self.press(col);
                 }
-                Step::Switch(index) => self.switch_unless_active(index),
+                Step::Switch(id) => self.switch_to_id(id),
                 Step::Arm(secs) => set_timeout(secs),
             }
         }
         false
     }
 
-    fn on_timer(&mut self, secs: f64) -> bool {
-        if let Some(index) = self.clicks.timer(secs) {
-            self.switch_unless_active(index);
+    fn on_timer(&mut self) -> bool {
+        if let Some(id) = self.clicks.timer() {
+            self.switch_to_id(id);
         }
         false
     }
@@ -160,6 +163,20 @@ impl State {
         let active = self.tabs.iter().any(|tab| tab.active && tab.index == index);
         if !active {
             switch_tab_to(index);
+        }
+    }
+
+    fn switch_to_id(&self, id: u64) {
+        let Some((&index, _)) = self.tab_ids.iter().find(|(_, tab_id)| **tab_id == id) else {
+            return;
+        };
+        self.switch_unless_active(index);
+    }
+
+    fn id_at(&self, target: ClickTarget) -> Option<u64> {
+        match target {
+            ClickTarget::Tab(index) => self.tab_ids.get(&index).copied(),
+            ClickTarget::Empty | ClickTarget::Other => None,
         }
     }
 
@@ -189,23 +206,23 @@ impl State {
 
     fn double_click(&mut self, col: usize) -> bool {
         let target = self.click_target(col);
-        match self.clicks.double_click(target) {
-            Outcome::Rename(index) => self.rename_tab(index),
-            Outcome::NewTab => {
+        let id = self.id_at(target);
+        match self.clicks.double_click(target, id) {
+            FollowUp::Rename(id) => self.rename_id(id),
+            FollowUp::Switch(id) => self.switch_to_id(id),
+            FollowUp::NewTab => {
                 new_tab::<&str>(None, None);
             }
-            Outcome::Nothing => {}
+            FollowUp::Nothing => {}
         }
         false
     }
 
-    fn rename_tab(&self, index: u32) {
-        let Some(&id) = self.tab_ids.get(&index) else {
+    fn rename_id(&self, id: u64) {
+        if let Some((&index, _)) = self.tab_ids.iter().find(|(_, tab_id)| **tab_id == id) {
+            self.switch_unless_active(index);
+        } else {
             return;
-        };
-        let active = self.tabs.iter().any(|tab| tab.active && tab.index == index);
-        if !active {
-            switch_tab_to(index);
         }
         run_action(Action::StartRenameTabByTabId { id }, BTreeMap::new());
     }

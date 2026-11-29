@@ -4,7 +4,9 @@ mod layout;
 mod line;
 mod tab_ribbon;
 
-pub use double_click::{target_at, ClickTarget, ClickTrack, DoubleClick, Outcome, Step, Zone};
+pub use double_click::{
+    target_at, ClickTarget, ClickTrack, DoubleClick, FollowUp, Outcome, Step, Zone,
+};
 pub use from_palette::{chrome_from, Theme};
 pub use layout::Click;
 pub use line::{

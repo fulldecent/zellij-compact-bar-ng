@@ -72,7 +72,7 @@ To upgrade: repeat [Try it out](#try-it-out) > step 1, then start a new session.
 
 While using this session, try creating new tabs, renaming them and changing the width of your terminal emulator to experience the different available rendering.
 
-Click a tab to switch to it. The switch waits until the double-click window has closed, so the second press still reaches that tab. Click `+` to open a tab. Double-click a tab to rename it. Double-click empty space on the row to open a tab. A key hint is not empty space. A grouped label and a shortened hint (`^G ...`) are part of that hint. `double_click_tab "none"` turns the rename off. `double_click_empty "none"` turns the new tab off. Any other value, or leaving the key out, keeps the action.
+Click a tab to switch to it. The switch waits until the double-click window has closed, so the second press still reaches that tab. Click `+` to open a tab. Double-click a tab to rename it. Double-click empty space on the row to open a tab. A key hint is not empty space. A grouped label and a shortened hint (`^G ...`) are part of that hint. An overflow chip (`← +N` or `+N →`) switches on the first click. Double-clicking it does not rename a hidden tab. `double_click_tab "none"` turns the rename off. `double_click_empty "none"` turns the new tab off. Any other value, or leaving the key out, keeps the action.
 
 ### Uninstall
 

@@ -5,9 +5,17 @@ use zellij_tile::prelude::*;
 use zellij_utils::input::layout::{PluginAlias, RunPluginOrAlias};
 
 use plugin::{
-    render_row, target_at, Action as BarAction, BarHit, BarState, ClickTarget, ClickTrack,
+    render_row, target_at, Action as BarAction, BarHit, BarState, Click, ClickTarget, ClickTrack,
     FollowUp, Step, TabAction, TabSpec, Zone,
 };
+
+/// A control action captured at the press, so a later replay does not hit-test again.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Held {
+    Switch(u64),
+    NewTab,
+    Status(Click),
+}
 
 struct State {
     tabs: Vec<TabSpec>,
@@ -21,7 +29,7 @@ struct State {
     hits: Vec<BarHit>,
     prefix_cols: usize,
     zones: Vec<(usize, usize, Zone)>,
-    clicks: ClickTrack,
+    clicks: ClickTrack<Held>,
 }
 
 impl Default for State {
@@ -111,7 +119,9 @@ impl ZellijPlugin for State {
             Event::Mouse(Mouse::LeftClick(_, col)) => {
                 let target = self.click_target(col);
                 let id = self.id_at(target);
-                let steps = self.clicks.press(col, target, id);
+                let held = self.held_at(col);
+                let navigates = self.hit_navigates(col);
+                let steps = self.clicks.press(col, target, id, held, navigates);
                 self.apply(steps)
             }
             Event::Mouse(Mouse::DoubleClick(_, col)) => self.double_click(col),
@@ -143,12 +153,10 @@ impl ZellijPlugin for State {
 }
 
 impl State {
-    fn apply(&mut self, steps: Vec<Step>) -> bool {
+    fn apply(&mut self, steps: Vec<Step<Held>>) -> bool {
         for step in steps {
             match step {
-                Step::Act(col) => {
-                    self.press(col);
-                }
+                Step::Act(held) => self.run(held),
                 Step::Switch(id) => self.switch_to_id(id),
                 Step::Arm(secs) => set_timeout(secs),
             }
@@ -182,24 +190,46 @@ impl State {
         }
     }
 
-    fn press(&mut self, col: usize) -> bool {
-        let Some(hit) = self
+    fn held_at(&self, col: usize) -> Option<Held> {
+        let hit = self
             .hits
             .iter()
-            .find(|hit| col >= hit.start && col < hit.end)
-        else {
-            return false;
-        };
+            .find(|hit| col >= hit.start && col < hit.end)?;
         match hit.action {
             BarAction::Tab(TabAction::Switch(index) | TabAction::Reveal(index)) => {
-                switch_tab_to(index);
+                self.tab_ids.get(&index).copied().map(Held::Switch)
             }
-            BarAction::Tab(TabAction::NewTab) => {
+            BarAction::Tab(TabAction::NewTab) => Some(Held::NewTab),
+            BarAction::Status(click) => Some(Held::Status(click)),
+        }
+    }
+
+    fn hit_navigates(&self, col: usize) -> bool {
+        self.hits.iter().any(|hit| {
+            col >= hit.start
+                && col < hit.end
+                && match hit.action {
+                    BarAction::Tab(_) => true,
+                    BarAction::Status(
+                        Click::NewTab
+                        | Click::TabPrev
+                        | Click::TabNext
+                        | Click::ToggleTab
+                        | Click::CloseTab,
+                    ) => true,
+                    BarAction::Status(_) => false,
+                }
+        })
+    }
+
+    fn run(&mut self, held: Held) {
+        match held {
+            Held::Switch(id) => self.switch_to_id(id),
+            Held::NewTab => {
                 new_tab::<&str>(None, None);
             }
-            BarAction::Status(click) => run_click(click),
+            Held::Status(click) => run_click(click),
         }
-        false
     }
 
     fn click_target(&self, col: usize) -> ClickTarget {

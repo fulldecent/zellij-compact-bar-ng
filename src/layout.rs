@@ -458,6 +458,32 @@ fn paint(chunks: &[Chunk], chrome: &Chrome, hover: Option<usize>) -> String {
     out
 }
 
+/// Painted hint columns that are not a click.
+///
+/// A grouped label (`Change Focus`) and a shortened hint (`^G ...`) are
+/// painted with no hit. They are still the hint. Blank padding outside this
+/// block is not included.
+pub fn inert_ranges(mode: &str, cols: usize) -> Vec<(usize, usize)> {
+    let chunks = fit_chunks(mode, cols);
+    let mut ranges = Vec::new();
+    let mut x = 0;
+    for chunk in &chunks {
+        let w = chunk.text.chars().count();
+        if chunk.hit.is_none() && w > 0 {
+            if let Some((_, end)) = ranges.last_mut() {
+                if *end == x {
+                    *end = x + w;
+                    x += w;
+                    continue;
+                }
+            }
+            ranges.push((x, x + w));
+        }
+        x += w;
+    }
+    ranges
+}
+
 fn hits_of(chunks: &[Chunk]) -> Vec<Hit> {
     let mut hits: Vec<Hit> = Vec::new();
     let mut x = 0;

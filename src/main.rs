@@ -4,10 +4,14 @@ use zellij_tile::prelude::actions::{Action, SearchDirection, SearchOption};
 use zellij_tile::prelude::*;
 use zellij_utils::input::layout::{PluginAlias, RunPluginOrAlias};
 
-use plugin::{render_hits, render_line, Action as BarAction, BarHit, BarState, TabAction, TabSpec};
+use plugin::{
+    prefix_columns, render_hits, render_line, target_at, Action as BarAction, BarHit, BarState,
+    ClickTarget, DoubleClick, Outcome, TabAction, TabSpec, Zone,
+};
 
 struct State {
     tabs: Vec<TabSpec>,
+    tab_ids: BTreeMap<u32, u64>,
     session_name: Option<String>,
     hide_session_name: bool,
     mode: InputMode,
@@ -15,12 +19,16 @@ struct State {
     theme: plugin::Theme,
     hover_col: Option<usize>,
     hits: Vec<BarHit>,
+    prefix_cols: usize,
+    clicks: DoubleClick,
+    last_click: Option<ClickTarget>,
 }
 
 impl Default for State {
     fn default() -> Self {
         Self {
             tabs: Vec::new(),
+            tab_ids: BTreeMap::new(),
             session_name: None,
             hide_session_name: false,
             mode: InputMode::Normal,
@@ -28,6 +36,9 @@ impl Default for State {
             theme: plugin::Theme::default(),
             hover_col: None,
             hits: Vec::new(),
+            prefix_cols: 0,
+            clicks: DoubleClick::default(),
+            last_click: None,
         }
     }
 }
@@ -35,7 +46,8 @@ impl Default for State {
 register_plugin!(State);
 
 impl ZellijPlugin for State {
-    fn load(&mut self, _configuration: BTreeMap<String, String>) {
+    fn load(&mut self, configuration: BTreeMap<String, String>) {
+        self.clicks = DoubleClick::from_configuration(&configuration);
         request_permission(&[
             PermissionType::ReadApplicationState,
             PermissionType::ChangeApplicationState,
@@ -69,6 +81,10 @@ impl ZellijPlugin for State {
                 true
             }
             Event::TabUpdate(tabs) => {
+                self.tab_ids = tabs
+                    .iter()
+                    .map(|tab| ((tab.position + 1) as u32, tab.tab_id as u64))
+                    .collect();
                 self.tabs = tabs
                     .into_iter()
                     .map(|tab| TabSpec {
@@ -89,7 +105,11 @@ impl ZellijPlugin for State {
                     true
                 }
             }
-            Event::Mouse(Mouse::LeftClick(_, col)) => self.press(col),
+            Event::Mouse(Mouse::LeftClick(_, col)) => {
+                self.last_click = Some(self.click_target(col));
+                self.press(col)
+            }
+            Event::Mouse(Mouse::DoubleClick(_, col)) => self.double_click(col),
             _ => false,
         }
     }
@@ -104,6 +124,7 @@ impl ZellijPlugin for State {
             theme: self.theme,
             hover_col: self.hover_col,
         };
+        self.prefix_cols = prefix_columns(&state, cols);
         self.hits = render_hits(cols, &state);
         print!("{}", render_line(cols, &state));
     }
@@ -128,6 +149,47 @@ impl State {
             BarAction::Status(click) => run_click(click),
         }
         false
+    }
+
+    fn click_target(&self, col: usize) -> ClickTarget {
+        let zones: Vec<_> = self
+            .hits
+            .iter()
+            .map(|hit| {
+                let zone = match hit.action {
+                    BarAction::Tab(TabAction::Switch(index) | TabAction::Reveal(index)) => {
+                        Zone::Tab(index)
+                    }
+                    BarAction::Tab(TabAction::NewTab) | BarAction::Status(_) => Zone::Other,
+                };
+                (hit.start, hit.end, zone)
+            })
+            .collect();
+        target_at(col, self.prefix_cols, &zones)
+    }
+
+    fn double_click(&mut self, col: usize) -> bool {
+        let target = self.click_target(col);
+        let last = self.last_click.take();
+        match self.clicks.outcome(last, target) {
+            Outcome::Rename(index) => self.rename_tab(index),
+            Outcome::NewTab => {
+                new_tab::<&str>(None, None);
+            }
+            Outcome::Nothing => {}
+        }
+        false
+    }
+
+    fn rename_tab(&self, index: u32) {
+        let Some(&id) = self.tab_ids.get(&index) else {
+            return;
+        };
+        let active = self.tabs.iter().any(|tab| tab.active && tab.index == index);
+        if !active {
+            switch_tab_to(index);
+        }
+        run_action(Action::StartRenameTabByTabId { id }, BTreeMap::new());
     }
 }
 

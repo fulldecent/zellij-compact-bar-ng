@@ -50,7 +50,7 @@ A [Nerd Font](https://www.nerdfonts.com/) is required for the slants `` (U+E0
 
    Grant `ReadApplicationState`, `ChangeApplicationState`, and `RunActionsAsUser` when Zellij asks. Click that row and press `y`.
 
-3. Click a tab. Click `+`. Click a key hint. Narrow the terminal and watch the hints shorten. The tab names stay whole until there is no hint left to shorten.
+3. Click a tab. Click `+`. Click a key hint. Double-click a tab to rename it, and double-click empty space to open a tab. Narrow the terminal and watch the hints shorten. The tab names stay whole until there is no hint left to shorten.
 
 ## Installation
 
@@ -71,6 +71,8 @@ To upgrade: repeat [Try it out](#try-it-out) > step 1, then start a new session.
 ## Usage
 
 While using this session, try creating new tabs, renaming them and changing the width of your terminal emulator to experience the different available rendering.
+
+Click a tab to switch to it. Click `+` to open a tab. Double-click a tab to rename it. Double-click empty space on the row to open a tab. A key hint is not empty space. `double_click_tab "none"` turns the rename off. `double_click_empty "none"` turns the new tab off. Any other value, or leaving the key out, keeps the action.
 
 ### Uninstall
 

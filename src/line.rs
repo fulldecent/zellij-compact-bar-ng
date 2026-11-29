@@ -56,6 +56,10 @@ pub fn render_hits(cols: usize, state: &BarState<'_>) -> Vec<BarHit> {
     painted(cols, state).1
 }
 
+pub fn prefix_columns(state: &BarState<'_>, cols: usize) -> usize {
+    prefix(state, cols).1
+}
+
 pub fn visible_width(rendered: &str) -> usize {
     strip_ansi(rendered).width()
 }

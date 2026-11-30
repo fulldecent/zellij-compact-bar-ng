@@ -15,7 +15,7 @@ pub use line::{
     BarHit, BarState, Row,
 };
 pub use tab_drag::{
-    apply_release, is_tab_move_completion, request_tab_move, segments_from_spans, switch_outcome,
-    TabDrag, TabSegment,
+    apply_release, is_tab_move_completion, request_tab_move, segments_from_spans, settle_pending,
+    switch_outcome, PendingSwitch, Settle, TabDrag, TabSegment,
 };
 pub use tab_ribbon::{TabAction, TabSpec};

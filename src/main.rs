@@ -5,8 +5,10 @@ use zellij_tile::prelude::*;
 use zellij_utils::input::layout::{PluginAlias, RunPluginOrAlias};
 
 use plugin::{
-    render_row, target_at, Action as BarAction, BarHit, BarState, Click, ClickTarget, ClickTrack,
-    FollowUp, Step, TabAction, TabSpec, Zone,
+    apply_release, is_tab_move_completion, render_row, request_tab_move, segments_from_spans,
+    settle_pending, target_at, Action as BarAction, BarHit, BarState, Click, ClickTarget,
+    ClickTrack, FollowUp, PendingSwitch, Settle, Step, TabAction, TabDrag, TabSegment, TabSpec,
+    Zone,
 };
 
 /// A control action captured at the press, so a later replay does not hit-test again.
@@ -20,6 +22,7 @@ enum Held {
 struct State {
     tabs: Vec<TabSpec>,
     tab_ids: BTreeMap<u32, u64>,
+    host_tabs: Vec<TabInfo>,
     session_name: Option<String>,
     hide_session_name: bool,
     mode: InputMode,
@@ -27,9 +30,12 @@ struct State {
     theme: plugin::Theme,
     hover_col: Option<usize>,
     hits: Vec<BarHit>,
+    segments: Vec<TabSegment>,
     prefix_cols: usize,
     zones: Vec<(usize, usize, Zone)>,
     clicks: ClickTrack<Held>,
+    drag: Option<TabDrag>,
+    switch_when_settled: Option<PendingSwitch>,
 }
 
 impl Default for State {
@@ -44,9 +50,13 @@ impl Default for State {
             theme: plugin::Theme::default(),
             hover_col: None,
             hits: Vec::new(),
+            segments: Vec::new(),
             prefix_cols: 0,
             zones: Vec::new(),
             clicks: ClickTrack::default(),
+            drag: None,
+            switch_when_settled: None,
+            host_tabs: Vec::new(),
         }
     }
 }
@@ -67,6 +77,7 @@ impl ZellijPlugin for State {
             EventType::Mouse,
             EventType::Timer,
             EventType::PermissionRequestResult,
+            EventType::ActionComplete,
         ]);
     }
 
@@ -90,6 +101,11 @@ impl ZellijPlugin for State {
                 true
             }
             Event::TabUpdate(tabs) => {
+                if let Some(drag) = self.drag.as_mut() {
+                    drag.tabs_updated(&tabs);
+                }
+                self.consider_pending(&tabs);
+                self.host_tabs = tabs.clone();
                 let active = tabs
                     .iter()
                     .find(|tab| tab.active)
@@ -113,6 +129,10 @@ impl ZellijPlugin for State {
                     .collect();
                 true
             }
+            // Zellij 0.46.1 delivers Hold and Release while this pane stays
+            // unselectable. Mouse selection would paint a grid and swallow them.
+            // https://github.com/zellij-org/zellij/blob/v0.46.1/zellij-server/src/panes/plugin_pane.rs
+            // https://github.com/zellij-org/zellij/blob/v0.46.1/default-plugins/bars/src/tab_drag.rs
             Event::Mouse(Mouse::Hover(_, col)) => {
                 if self.hover_col == Some(col) {
                     false
@@ -121,18 +141,17 @@ impl ZellijPlugin for State {
                     true
                 }
             }
-            Event::Mouse(Mouse::LeftClick(_, col)) => {
-                let target = self.click_target(col);
-                let id = self.id_at(target);
-                let held = self.held_at(col);
-                let navigates = self.hit_navigates(col);
-                let steps = self.clicks.press(col, target, id, held, navigates);
-                self.apply(steps)
-            }
+            Event::Mouse(Mouse::LeftClick(_, col)) => self.left_click(col),
+            Event::Mouse(Mouse::Hold(_, col)) => self.hold(col),
+            Event::Mouse(Mouse::Release(_, col)) => self.release(col),
             Event::Mouse(Mouse::DoubleClick(_, col)) => self.double_click(col),
             Event::Mouse(Mouse::RightClick(_, _)) => {
+                self.drag.take();
                 self.clicks.host_reset();
                 false
+            }
+            ref event @ Event::ActionComplete(..) if is_tab_move_completion(event) => {
+                self.finish_move()
             }
             Event::Timer(_) => self.on_timer(),
             _ => false,
@@ -153,8 +172,25 @@ impl ZellijPlugin for State {
         self.prefix_cols = row.prefix_cols;
         self.hits = row.hits;
         self.zones = row.zones;
+        self.segments = switch_segments(&self.hits);
+        if let Some(drag) = self.drag.as_mut() {
+            drag.laid_out();
+        }
         print!("{}", row.line);
     }
+}
+
+fn switch_segments(hits: &[BarHit]) -> Vec<TabSegment> {
+    let spans: Vec<(usize, usize, usize)> = hits
+        .iter()
+        .filter_map(|hit| match hit.action {
+            BarAction::Tab(TabAction::Switch(index)) if index > 0 => {
+                Some((hit.start, hit.end, (index - 1) as usize))
+            }
+            _ => None,
+        })
+        .collect();
+    segments_from_spans(&spans)
 }
 
 fn action_navigates(action: BarAction) -> bool {
@@ -246,7 +282,79 @@ impl State {
         target_at(col, self.prefix_cols, &self.zones)
     }
 
+    fn left_click(&mut self, col: usize) -> bool {
+        self.drag = self.switch_tab_at(col).map(TabDrag::new);
+        let target = self.click_target(col);
+        let id = self.id_at(target);
+        let held = self.held_at(col);
+        let navigates = self.hit_navigates(col);
+        let steps = self.clicks.press(col, target, id, held, navigates);
+        self.apply(steps)
+    }
+
+    fn hold(&mut self, col: usize) -> bool {
+        let hover_changed = self.hover_col != Some(col);
+        self.hover_col = Some(col);
+        let moved = if let Some(drag) = self.drag.as_mut() {
+            drag.hold(&self.host_tabs, &self.segments, col)
+        } else {
+            None
+        };
+        if let Some((tab_id, target)) = moved {
+            request_tab_move(tab_id, target);
+            self.clicks.drop_deferred_switch();
+        }
+        hover_changed || moved.is_some()
+    }
+
+    fn release(&mut self, col: usize) -> bool {
+        let hover_changed = self.hover_col != Some(col);
+        self.hover_col = Some(col);
+        let Some(drag) = self.drag.take() else {
+            return hover_changed;
+        };
+        self.switch_when_settled = apply_release(drag.release(&self.host_tabs));
+        true
+    }
+
+    fn finish_move(&mut self) -> bool {
+        let rendered = self.drag.as_mut().is_some_and(|drag| drag.move_completed());
+        let tabs = self.host_tabs.clone();
+        self.consider_pending(&tabs);
+        rendered
+    }
+
+    /// Switch only after the released tab is at the position this drag requested.
+    fn consider_pending(&mut self, tabs: &[TabInfo]) {
+        let Some(pending) = self.switch_when_settled else {
+            return;
+        };
+        match settle_pending(tabs, pending) {
+            Settle::Wait => {}
+            Settle::Drop => self.switch_when_settled = None,
+            Settle::Switch(outcome) => {
+                self.switch_when_settled = None;
+                apply_release(outcome);
+            }
+        }
+    }
+
+    /// Host tab id under a ribbon. An overflow chip and a key hint are not drag handles.
+    fn switch_tab_at(&self, col: usize) -> Option<usize> {
+        let hit = self
+            .hits
+            .iter()
+            .find(|hit| col >= hit.start && col < hit.end)?;
+        match hit.action {
+            BarAction::Tab(TabAction::Switch(index)) => {
+                self.tab_ids.get(&index).copied().map(|id| id as usize)
+            }
+            _ => None,
+        }
+    }
+
     fn double_click(&mut self, col: usize) -> bool {
+        self.drag.take();
         let target = self.click_target(col);
         let id = self.id_at(target);
         let follow = self.clicks.double_click(target, id);

@@ -1,5 +1,47 @@
 # Changelog
 
+## [1.0.0](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v0.2.1...v1.0.0) (2026-12-02)
+
+
+### Features
+
+* attest the download URL and the latest manifest ([52018ac](https://github.com/fulldecent/zellij-compact-bar-ng/commit/52018acee1efd387a0d0b310785b066625481c47))
+* open or rename a tab on double-click ([3e24004](https://github.com/fulldecent/zellij-compact-bar-ng/commit/3e24004d7f78810002d6065414304a279fd2c627))
+* open or rename a tab on double-click ([bd75e85](https://github.com/fulldecent/zellij-compact-bar-ng/commit/bd75e85eedc58891e753924f6ca5e0db98c8a7c7))
+* paint hover from the theme ribbon ([f500a48](https://github.com/fulldecent/zellij-compact-bar-ng/commit/f500a48162a0b65a21eee4fe15178e14e1a0a266))
+* paint hover from the theme ribbon ([2fe3bea](https://github.com/fulldecent/zellij-compact-bar-ng/commit/2fe3bea9adbb55da564639e0371965dca8d95bd3))
+
+
+### Bug Fixes
+
+* close a click on the tab that was pressed ([7807344](https://github.com/fulldecent/zellij-compact-bar-ng/commit/7807344f18c2624287f4840dbadb95444f982b90))
+* drop a deferred tab switch when a double-click navigates ([6239a14](https://github.com/fulldecent/zellij-compact-bar-ng/commit/6239a140dc785637f67d92e1ba4e310e0aeebd51))
+* guard draft recovery against the wrong release ([f17c56a](https://github.com/fulldecent/zellij-compact-bar-ng/commit/f17c56ad184befb884deb915824603479b2b11e8))
+* honor the host double-click and one control action ([e5aa883](https://github.com/fulldecent/zellij-compact-bar-ng/commit/e5aa88314fa1cb3395edfb6f3ca2fac10cc263fd))
+* keep a double-click on the press that started it ([fa611fc](https://github.com/fulldecent/zellij-compact-bar-ng/commit/fa611fcd8e79c9625bb9034229b8e0807a87c41f))
+* keep a held control through a double-click ([939b378](https://github.com/fulldecent/zellij-compact-bar-ng/commit/939b378c4e640414a7b037c376f0d1c6858c1645))
+* keep a tab selection when its column is clicked again ([bf7b1b3](https://github.com/fulldecent/zellij-compact-bar-ng/commit/bf7b1b33422f78ef90fb2f6a18bcb8882d65a12b))
+* keep a tab selection when the second click lands on empty space ([0d54e4e](https://github.com/fulldecent/zellij-compact-bar-ng/commit/0d54e4e610f925d13875393fa2c0eb6934ad063e))
+* keep the first click through a double-click ([e861e06](https://github.com/fulldecent/zellij-compact-bar-ng/commit/e861e06e2a68efba97f947b2244c37379b4c406e))
+* make the latest reference a valid resource descriptor ([289d2cd](https://github.com/fulldecent/zellij-compact-bar-ng/commit/289d2cd22ae12b7cd3fa8fde743bec15d9019f85))
+* open one tab when a third press completes the pair ([b60ae08](https://github.com/fulldecent/zellij-compact-bar-ng/commit/b60ae0891d4081975b946c5eb36db889f9969610))
+* page through stored bundles and keep a valid draft ([e1ad5dc](https://github.com/fulldecent/zellij-compact-bar-ng/commit/e1ad5dca3d306af6fb8e3bd9337cff18b6f1de13))
+* paint plus hover text from the theme ribbon ([d165d6e](https://github.com/fulldecent/zellij-compact-bar-ng/commit/d165d6e81d914eb7f6b41aeeaedaf633a6391505))
+* pair clicks the way the host counts them ([ef7e234](https://github.com/fulldecent/zellij-compact-bar-ng/commit/ef7e2347e9453cd3194cdf5cb29d9d8e01725b73))
+* publish a recovered draft on the verified commit ([d46743a](https://github.com/fulldecent/zellij-compact-bar-ng/commit/d46743a4a5211a95fc843b59dad300b4df5e8bfd))
+* publish a verified draft and delete a broken one ([3faa303](https://github.com/fulldecent/zellij-compact-bar-ng/commit/3faa303f60196a47d5a7f3abcac6ed111e2fe21e))
+* publish the release before storing its attestations ([5789429](https://github.com/fulldecent/zellij-compact-bar-ng/commit/57894297901255cc4b99d4cfffd2a3b3a3ba9b44))
+* recover a draft before its tag exists ([ec1c95b](https://github.com/fulldecent/zellij-compact-bar-ng/commit/ec1c95b1f6b896def1004826ce4da072672080d3))
+* require the stored attestation to match the local bundle ([6d09e5e](https://github.com/fulldecent/zellij-compact-bar-ng/commit/6d09e5e7c1089cddd74ed81dc3afa749e838e788))
+* resume attestation upload from the published sidecar ([0a0ac51](https://github.com/fulldecent/zellij-compact-bar-ng/commit/0a0ac51b98447b74e053054acc01b017e81eec5e))
+* run a deferred control click when the next press is its own ([6f40950](https://github.com/fulldecent/zellij-compact-bar-ng/commit/6f409502c2b3bf0a11c09760041bace96ccc96c6))
+* run a held new tab when the next press is outside the host window ([53c0eac](https://github.com/fulldecent/zellij-compact-bar-ng/commit/53c0eacc284932a22624f81f6f43e741b8c949bb))
+
+
+### Miscellaneous Chores
+
+* set the next release to 1.0.0 ([c589a60](https://github.com/fulldecent/zellij-compact-bar-ng/commit/c589a6098e912e333e217d516cc68f42a0e62b81))
+
 ## [0.2.1](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v0.2.0...v0.2.1) (2026-11-19)
 
 

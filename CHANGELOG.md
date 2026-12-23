@@ -1,5 +1,17 @@
 # Changelog
 
+## [1.1.0](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v1.0.0...v1.1.0) (2026-12-23)
+
+
+### Features
+
+* drag a tab to a new position. ([4b00933](https://github.com/fulldecent/zellij-compact-bar-ng/commit/4b009339d0b3386111c7ea7ef145f8b06befd1ca))
+
+
+### Bug Fixes
+
+* keep an ordinary click, and switch only after the move lands. ([849f08d](https://github.com/fulldecent/zellij-compact-bar-ng/commit/849f08d87abbe1923550a8e374a02c028fd163bc))
+
 ## [1.0.0](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v0.2.1...v1.0.0) (2026-12-02)
 
 

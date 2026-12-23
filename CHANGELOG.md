@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.0.1](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v1.0.0...v1.0.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* defer the skipped-release check while publication is pending ([95fda6e](https://github.com/fulldecent/zellij-compact-bar-ng/commit/95fda6ef72503e40ee7fb3b1d2ef4a41a79ffc9e))
+* scope the skipped-release check to main ([5f68fde](https://github.com/fulldecent/zellij-compact-bar-ng/commit/5f68fdea8c89eaca3cb6fce6a1518b015f2df6e0))
+* tighten the skipped-release check ([8279843](https://github.com/fulldecent/zellij-compact-bar-ng/commit/8279843b40325c91899023996e34d65d6b7476e8))
+
 ## [1.1.0](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 

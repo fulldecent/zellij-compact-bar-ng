@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.2](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v1.1.1...v1.1.2) (2026-12-23)
+
+
+### Bug Fixes
+
+* return to normal from the mode word and help title ([bd167dc](https://github.com/fulldecent/zellij-compact-bar-ng/commit/bd167dca8ec456f18ec4ba420eda5fc6a5e2f440))
+
 ## [1.1.1](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v1.1.0...v1.1.1) (2026-12-23)
 
 

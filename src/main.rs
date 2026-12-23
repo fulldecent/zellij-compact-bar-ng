@@ -427,6 +427,7 @@ fn run_click(click: plugin::Click) {
                 switch_to_input_mode(&mode);
             }
         }
+        plugin::Click::ReturnToNormal => switch_to_input_mode(&InputMode::Normal),
         plugin::Click::Quit => quit_zellij(),
         plugin::Click::NewPane => {
             new_pane();

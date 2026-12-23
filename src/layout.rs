@@ -15,6 +15,8 @@ enum Style {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Click {
     Mode(&'static str),
+    /// Heading, help title, or compact mode word. Returns the session to normal.
+    ReturnToNormal,
     Quit,
     NewPane,
     NewPaneDown,
@@ -105,6 +107,13 @@ impl Chunk {
             style: Style::BoldOrange,
             text: text.into(),
             hit: None,
+        }
+    }
+    fn orange_hit(text: impl Into<String>, hit: Click) -> Self {
+        Self {
+            style: Style::BoldOrange,
+            text: text.into(),
+            hit: Some(hit),
         }
     }
     fn rev(text: impl Into<String>) -> Self {
@@ -369,8 +378,8 @@ fn labeled_chip_at(chunks: &[Chunk], idx: usize) -> Option<Click> {
 /// One space on each side of a labeled chip joins that chip. The first of the
 /// two spaces after the name is its right side. The second is the left side of
 /// the next labeled chip, and stays dead when the next control is not one
-/// (`HJKL`, a key with no name, or the end of the row). A prefix space
-/// immediately before a labeled chip is that chip's left side.
+/// (`HJKL`, a key with no name, or the end of the row). The space after a help
+/// title is that chip's left side when a labeled button follows.
 fn bind_chip_pads(chunks: &[Chunk]) -> Vec<Chunk> {
     let mut spaced = Vec::with_capacity(chunks.len());
     let mut i = 0;
@@ -565,6 +574,14 @@ fn help_title(mode: &str) -> Option<&'static str> {
     }
 }
 
+fn help_title_sep(title: &'static str) -> Vec<Chunk> {
+    vec![
+        Chunk::plain(" "),
+        Chunk::orange_hit(title, Click::ReturnToNormal),
+        Chunk::plain("  "),
+    ]
+}
+
 fn indicator(mode: &str) -> Option<Vec<Hint>> {
     let items = match mode {
         "normal" => normal_modes(),
@@ -738,7 +755,7 @@ fn status_chunks(mode: &str, cols: usize) -> Vec<Chunk> {
     let sep = if let Some(title) = help_title(mode) {
         let text = format!(" {title}  ");
         if text.chars().count() <= remain {
-            Some(vec![Chunk::orange(text)])
+            Some(help_title_sep(title))
         } else if remain >= 2 {
             Some(vec![Chunk::plain("  ")])
         } else {
@@ -916,6 +933,9 @@ mod tests {
             let text = visible(&line);
             assert!(text.chars().count() <= 400, "{mode} {text}");
             for hit in &hits {
+                if hit.click == Click::ReturnToNormal {
+                    continue;
+                }
                 let body = slice(&text, hit);
                 if body.contains(' ') {
                     assert_eq!(side_pads(&body), (1, 1), "{mode} {body} in {text}");
@@ -925,7 +945,7 @@ mod tests {
             }
             let labeled: Vec<_> = hits
                 .iter()
-                .filter(|hit| slice(&text, hit).contains(' '))
+                .filter(|hit| hit.click != Click::ReturnToNormal && slice(&text, hit).contains(' '))
                 .copied()
                 .collect();
             for hit in labeled {
@@ -1044,5 +1064,26 @@ mod tests {
         for hit in letters {
             assert_eq!(hit.end - hit.start, 1);
         }
+    }
+
+    #[test]
+    fn help_title_returns_to_normal() {
+        let (line, hits) = render_bar_with("rename_pane", 80, &Chrome::default(), None);
+        let text = visible(&line);
+        let title = hits
+            .iter()
+            .find(|hit| hit.click == Click::ReturnToNormal)
+            .expect("renaming pane");
+        assert_eq!(slice(&text, title), "Renaming Pane");
+        assert!(text.starts_with(" Renaming Pane"), "{text}");
+
+        let (normal, normal_hits) = render_bar_with("normal", 80, &Chrome::default(), None);
+        assert!(
+            normal_hits
+                .iter()
+                .all(|hit| hit.click != Click::ReturnToNormal),
+            "{}",
+            visible(&normal)
+        );
     }
 }

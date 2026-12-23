@@ -90,7 +90,7 @@ fn painted(cols: usize, state: &BarState<'_>) -> Row {
         };
     }
 
-    let (prefix_ansi, prefix_w) = prefix(state, cols);
+    let (prefix_ansi, prefix_w, mode_hit) = prefix(state, cols);
     let remain = cols - prefix_w;
     let mode = mode_name(state.mode);
     // Full ribbons, including `+`, come out of `remain` before any hint does.
@@ -137,6 +137,13 @@ fn painted(cols: usize, state: &BarState<'_>) -> Row {
     }
 
     let mut hits = Vec::new();
+    if let Some((start, end)) = mode_hit {
+        hits.push(BarHit {
+            start,
+            end,
+            action: Action::Status(Click::ReturnToNormal),
+        });
+    }
     for hit in tab_hits {
         hits.push(BarHit {
             start: prefix_w + hit.start,
@@ -238,10 +245,11 @@ fn tabs_painted(
     render_tab_strip(tabs, cols, &theme.tabs, hover_col)
 }
 
-fn prefix(state: &BarState<'_>, cols: usize) -> (String, usize) {
+fn prefix(state: &BarState<'_>, cols: usize) -> (String, usize, Option<(usize, usize)>) {
     let colors = &state.theme.prefix;
     let mut ansi = String::new();
     let mut used = 0usize;
+    let mut mode_hit = None;
 
     let zellij = " Zellij ";
     let zellij_text: String = zellij
@@ -303,10 +311,14 @@ fn prefix(state: &BarState<'_>, cols: usize) -> (String, usize) {
             !state.dimmed,
             state.dimmed,
         ));
+        // Placard spaces belong to the mode word. Normal is not a click.
+        if state.mode != InputMode::Normal {
+            mode_hit = Some((used, used + mode_width));
+        }
         used += mode_width;
     }
 
-    (ansi, used)
+    (ansi, used, mode_hit)
 }
 
 fn paint(text: &str, fg: Ink, bg: Ink, bold: bool, italic: bool) -> String {
@@ -464,6 +476,63 @@ mod tests {
         assert!(!hint_text.contains("Ctrl +"));
         assert!(text.ends_with(&hint_text));
         assert!(render_line(220, &state(InputMode::Locked, &tabs)).contains("38;5;201"));
+    }
+
+    #[test]
+    fn mode_word_returns_to_normal_except_in_normal_mode() {
+        use crate::double_click::{target_at, ClickTarget};
+
+        let tabs = tabs(1, 0);
+        let normal = render_row(220, &state(InputMode::Normal, &tabs));
+        let normal_text = strip_ansi(&normal.line);
+        assert!(
+            normal
+                .hits
+                .iter()
+                .all(|hit| hit.action != Action::Status(Click::ReturnToNormal)),
+            "{normal_text}"
+        );
+        let normal_at = normal_text.find(" NORMAL ").expect("NORMAL");
+        let normal_col = unicode_width::UnicodeWidthStr::width(&normal_text[..normal_at]);
+        assert_eq!(
+            target_at(normal_col + 1, normal.prefix_cols, &normal.zones),
+            ClickTarget::Other
+        );
+
+        for (mode, word) in [
+            (InputMode::Locked, " LOCKED "),
+            (InputMode::Pane, " PANE "),
+            (InputMode::RenamePane, " RENAMEPANE "),
+        ] {
+            let row = render_row(220, &state(mode, &tabs));
+            let text = strip_ansi(&row.line);
+            let hit = row
+                .hits
+                .iter()
+                .find(|hit| hit.action == Action::Status(Click::ReturnToNormal))
+                .unwrap_or_else(|| panic!("{mode:?} missing mode hit in {text}"));
+            assert_eq!(chip_slice(&text, hit), word, "{text}");
+            assert_eq!(
+                target_at(hit.start, row.prefix_cols, &row.zones),
+                ClickTarget::Other
+            );
+            assert_eq!(
+                target_at(hit.start + 1, row.prefix_cols, &row.zones),
+                ClickTarget::Other
+            );
+        }
+
+        let rename = render_row(220, &state(InputMode::RenamePane, &tabs));
+        let rename_text = strip_ansi(&rename.line);
+        let title = rename
+            .hits
+            .iter()
+            .find(|hit| {
+                hit.action == Action::Status(Click::ReturnToNormal)
+                    && chip_slice(&rename_text, hit) == "Renaming Pane"
+            })
+            .unwrap_or_else(|| panic!("missing help title in {rename_text}"));
+        assert_eq!(chip_slice(&rename_text, title), "Renaming Pane");
     }
 
     #[test]

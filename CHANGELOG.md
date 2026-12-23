@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.1](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v1.1.0...v1.1.1) (2026-12-23)
+
+
+### Bug Fixes
+
+* treat a draft release as still unpublished ([aba0acc](https://github.com/fulldecent/zellij-compact-bar-ng/commit/aba0acc9beef0ccbd333f4eb450866bcec108df3))
+
 ## [1.1.0](https://github.com/fulldecent/zellij-compact-bar-ng/compare/v1.0.0...v1.1.0) (2026-12-23)
 
 

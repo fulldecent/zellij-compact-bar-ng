@@ -79,6 +79,11 @@ jobs:
             echo "A release pull request is open."
             exit 0
           fi
+          pending_release=$(gh pr list --repo "$GITHUB_REPOSITORY" --state merged --label "autorelease: pending" --limit 100 --json number --jq 'length')
+          if [ "$pending_release" != "0" ]; then
+            echo "A merged release pull request is still pending publication."
+            exit 0
+          fi
           release_err=$(mktemp)
           if ! tag=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>"$release_err"); then
             if grep -qiE 'release not found|HTTP 404' "$release_err"; then
